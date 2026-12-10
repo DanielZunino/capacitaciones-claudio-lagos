@@ -5838,13 +5838,13 @@ async function validar(code) {
   let t = TOPICS.find(x => x.id === d.tema_id);
   if (t && CONTENIDO_V1[t.id] && esAntiguo(d)) t = { id: t.id, title: CONTENIDO_V1[t.id].title, learn: CONTENIDO_V1[t.id].learn, quiz: { length: CONTENIDO_V1[t.id].n } };
   if (!t) { $('vBody').innerHTML = `<div class="vok"><b>✔ Documento válido</b>${d.nombre} · ${d.tema} · ${d.fecha} · Nota ${d.nota}</div>`; return; }
-  const D = { titulo:'CERTIFICADO DE CAPACITACIÓN', code, name:d.nombre, rut:d.rut, topic:t, fecha:d.fecha, year:(d.fecha.match(/\d{4}/)||[''])[0],
+  const D = { titulo:(t.reg ? 'REGISTRO DE CAPACITACIÓN' : 'CERTIFICADO DE CAPACITACIÓN'), code, name:d.nombre, rut:d.rut, topic:t, fecha:d.fecha, year:(d.fecha.match(/\d{4}/)||[''])[0],
     horas:d.horas || '', dur:d.duracion || durTema(t), tiempo:d.tiempo || '', nota:parseFloat(String(d.nota).replace(',', '.')),
     ok:+d.correctas || t.quiz.length, tot:+d.total || t.quiz.length, attempts:d.intentos || 1, sig: await loadImg(d.firma),
     modal: d.modalidad || 'presencial', dirige: d.dirige ? { nombre: d.dirige, cargo: d.dirige_cargo || '' } : null, empresa: d.empresa || '', sucursal: d.sucursal || '' };
   if (!firmaRel.complete) await new Promise(r => firmaRel.onload = r);
   const cv = registroCanvas(D);
-  const fname = `Certificado ${d.nombre} ${t.title.replace(/[:¿?]/g,'')} ${d.fecha}.pdf`;
+  const fname = t.reg ? `Registro ${d.nombre} ${t.title.replace(/\s*\(exigencia CMPC\)/i,'')} ${d.fecha}.pdf` : `Certificado ${d.nombre} ${t.title.replace(/[:¿?]/g,'')} ${d.fecha}.pdf`;
   $('vBody').innerHTML = `<div class="vok"><b>✔ Documento válido</b>Emitido desde el registro oficial de capacitaciones Transportes Claudio Lagos. Código ${code}.${d.huella ? `<br><small style="word-break:break-all;opacity:.8">Huella digital (SHA-256) del diploma original: ${d.huella}</small>` : ''}</div>
     <img id="certImg" style="width:100%;border-radius:10px;background:#fff" alt="Certificado">
     <button class="btn" id="bCert">Descargar certificado (PDF)</button>`;
@@ -5878,7 +5878,7 @@ const DUR_TEMA = (id, title) => { const k = (String(id || '') + ' ' + String(tit
   if (/^epp\b|proteccion personal/.test(k)) return 60;
   if (/horquilla|maquin|quimic|herramient|altura|andamio|excavac|zanja|electric|caliente|soldad|izaje|grua|camion|conduc|vehicul|tractor|aplicac|agroquim|confinad|motosierra|camara|bloqueo|caldera/.test(k)) return 60;
   return 30; };
-const durTema = t => (t && /^m\d$/.test(t.id) && t.dur) ? t.dur : DUR_TEMA(t && t.id, t && t.title);
+const durTema = t => (t && (t.reg || /^m\d$/.test(t.id)) && t.dur) ? t.dur : DUR_TEMA(t && t.id, t && t.title);
 const APP_URL = location.origin + location.pathname;
 const firmaRel = new Image(); firmaRel.src = FIRMA_RELATOR;
 const $ = id => document.getElementById(id);
@@ -5989,7 +5989,7 @@ function result(){
   $('rMsg').textContent = pass ? 'Muy bien. Completa tu compromiso y firma para recibir tu diploma.' : 'Necesitas nota 4,0 para aprobar. Revisa de nuevo las tarjetas y vuelve a intentarlo.';
   $('rPass').style.display = pass?'flex':'none';
   $('rFail').style.display = pass?'none':'flex';
-  show('s-result'); sesBorrar(); st.firmaGuia=false; firmaAviso=false;
+  show('s-result'); sesBorrar(); st.firmaGuia=false; firmaAviso=false; try { ajustaReg(); } catch(e){}
   SFX.play(pass?'win':'bad');
   if(pass) VOZ.say(`¡Aprobaste con nota ${fmtN(st.nota).replace(',',' coma ')}! Ahora marca los dos compromisos y firma con tu dedo en el recuadro blanco.`, ()=>{ st.firmaGuia=true; guiaFirma(); });
   else guiar('Casi. Necesitas nota cuatro para aprobar. Repasa las tarjetas y vuelve a intentarlo.', 'bRetry', 'REPASAR', '');
@@ -6080,7 +6080,7 @@ function buildPdf(cv, reg){
   if (reg) addRegistroPdf(pdf, reg, valUrl(), false);
   return pdf;
 }
-const fileName = () => st.mode==='ds44' ? `Certificado DS44 ${st.name} ${dmy(st.date)}.pdf` : `Diploma ${st.name} ${st.topic.title.replace(/[:]/g,'')} ${dmy(st.date)}.pdf`;
+const fileName = () => st.mode==='ds44' ? `Certificado DS44 ${st.name} ${dmy(st.date)}.pdf` : (st.topic.reg ? `Registro ${st.name} ${st.topic.title.replace(/\s*\(exigencia CMPC\)/i,'').replace(/[:]/g,'')} ${dmy(st.date)}.pdf` : `Diploma ${st.name} ${st.topic.title.replace(/[:]/g,'')} ${dmy(st.date)}.pdf`);
 $('bDip').onclick = ()=>{
   if (st.mode==='ds44') return ds44Cert();
   st.date=new Date();
@@ -6105,7 +6105,7 @@ $('bDl').onclick = async ()=>{
   }
   const url = URL.createObjectURL(file); const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(url), 5000);
-  $('sent').textContent = '✔ Diploma descargado en PDF (revisa tus Descargas)';
+  $('sent').textContent = esReg() ? '✔ Registro descargado en PDF (revise sus Descargas)' : '✔ Diploma descargado en PDF (revisa tus Descargas)';
 };
 $('bHome').onclick = ()=>{ location.href = location.pathname; };
 
@@ -6114,9 +6114,9 @@ function send(){
   const data = { codigo:st.code, nombre:st.name, rut:st.rut, tema_id:st.topic.id, tema:st.topic.title, nota:fmtN(st.nota), logro:Math.round(st.ok/st.topic.quiz.length*100),
     correctas:st.ok, total:st.topic.quiz.length, intentos:st.attempts, errores:st.errors.join(', '), tiempo_seg:Math.round((Date.now()-st.start)/1000),
     duracion_min:durTema(st.topic), modalidad:st.modal||'presencial', dirige:st.dirige?st.dirige.nombre:'', dirige_cargo:st.dirige?st.dirige.cargo:'', empresa:st.persona?st.persona.empresa:'', sucursal:st.persona?st.persona.sucursal:'', tiempo_app_min:Math.max(1,Math.round((st.date-st.start)/60000)), horas: hhmm(new Date(st.start))+' a '+hhmm(st.date)+' h', firma: sigData(), archivo:fileName(), diploma: st.pdf ? st.pdf.output('datauristring').split(',')[1] : '' };
-  $('sent').textContent='Registrando tu diploma…';
+  $('sent').textContent=esReg()?'Registrando su capacitación…':'Registrando tu diploma…';
   fetch(SCRIPT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(data)})
-    .then(()=>{ $('sent').textContent='✔ Diploma registrado'; }).catch(()=>{ $('sent').textContent='No se pudo registrar. Avísale al relator.'; });
+    .then(()=>{ $('sent').textContent=esReg()?'✔ Registro guardado':'✔ Diploma registrado'; }).catch(()=>{ $('sent').textContent='No se pudo registrar. Avísale al relator.'; });
 }
 
 // ===== Curso DS 44: avance por RUT, evaluación formativa y certificado =====
@@ -6577,6 +6577,7 @@ function calcAvance(R, temasReq, secs, extra) {
   const ap = aprobVigentes(R.aprob), ini = R.inicio || Date.now(), now = Date.now();
   const plan = planPersonal(PLAN_CFG, temasReq.map(t => t.id), ini, secs, extra, Object.keys(ap), aprobVencidas(R.aprob));
   const mesActual = Math.max(1, Math.floor((now - ini) / PLAN_MES) + 1);
+  plan.items.forEach(x => { if (x.id === 'cl_tarjeta_vida') { x.mes = mesActual; x.vence = CMPC_PLAZO; } });
   const due = {}; plan.items.forEach(x => due[x.id] = x);
   const lista = temasReq.map(t => ({ id: t.id, nota: ap[t.id] ? ap[t.id].n || parseFloat(String(ap[t.id].nota).replace(',', '.')) : 0, intentos: ap[t.id] ? ap[t.id].intentos : 1 })).filter(x => x.nota);
   const puntaje = puntajeSeguro(temasReq.length, lista.map(x => ({ n: x.nota, intentos: x.intentos })));
@@ -8850,9 +8851,55 @@ svg{filter:saturate(1.28) contrast(1.04)}`;
   const tn = T('cl_neumaticos'); if (tn) tn.quiz.splice(Math.min(3, tn.quiz.length), 0, { q: 'Ejercicio práctico: arme el escenario e infle el neumático del camión', build: 'neumatico', w: 'Al costado, con jaula y manguera larga, con el aro sano y a la presión indicada, por etapas.' });
 })();
 
+// ---------- TEMA: Tarjeta por la Vida (exigencia CMPC) · registro, sin diploma ----------
+const tvCard = (x, y, w, h, o = {}) => { const b = h / 4.4;
+  return `<g transform="translate(${x},${y})" ${o.cls ? `class="${o.cls}"` : ''}><rect x="3" y="4" width="${w}" height="${h}" rx="9" fill="#000" opacity=".18"/><rect width="${w}" height="${h}" rx="9" fill="#fff" stroke="#263238" stroke-width="2"/>`
+  + [['PARE', '#C62828', '#fff'], ['PIENSE', '#FFC20E', '#263238'], ['PROCEDA', '#2E7D32', '#fff']].map((r, i) => `<rect x="6" y="${f1c(6 + i * (b + 3))}" width="${w - 12}" height="${f1c(b)}" rx="5" fill="${r[1]}"/>` + txt(w / 2, f1c(6 + i * (b + 3) + b * .68), r[0], f1c(Math.min(b * .6, w / 7)), r[2])).join('')
+  + (w >= 70 ? txt(w / 2, f1c(h - 7), 'de forma segura', f1c(Math.max(7, w / 12)), '#37474F', 'bold') : '') + `</g>`; };
+const tvOct = (x, y, r, s = 'PARE') => { const p = []; for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4; p.push(f1c(x + r * Math.cos(a)) + ',' + f1c(y + r * Math.sin(a))); }
+  return `<g class="an-pulse"><polygon points="${p.join(' ')}" fill="#C62828" stroke="#fff" stroke-width="4"/>${txt(x, f1c(y + r * .22), s, f1c(r * .62), '#fff')}</g>`; };
+const tvPanel = (title, lines, c = '#C62828') => `<rect x="10" y="14" width="236" height="${40 + lines.length * 34}" rx="12" fill="#fff" stroke="#263238" stroke-width="2"/><rect x="10" y="14" width="236" height="26" rx="12" fill="${c}"/><rect x="10" y="30" width="236" height="10" fill="${c}"/>` + txt(128, 33, title, 13, '#fff')
+  + lines.map((l, i) => `<g class="an-rise" style="animation-delay:${(i * .35).toFixed(2)}s"><circle cx="30" cy="${62 + i * 34}" r="9" fill="${c}"/>${txt(30, 66 + i * 34, i + 1 + '', 11, '#fff')}${l.map((s, j) => txt(46, 60 + i * 34 + j * 13, s, 11.5, '#263238', 'bold', 'start')).join('')}</g>`).join('');
+const tvQR = (x, y, n = 9, c = 6) => { let o = `<rect x="${x - 4}" y="${y - 4}" width="${n * c + 8}" height="${n * c + 8}" fill="#fff"/>`; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const corner = (i < 3 && j < 3) || (i < 3 && j > n - 4) || (i > n - 4 && j < 3); const on = corner ? !(i % 2 === 1 && j % 2 === 1 && (i < 3 && j < 3 ? true : false)) || ((i * 7 + j * 3) % 5 < 2) : ((i * 5 + j * 11 + i * j) % 3 === 0); if (on) o += `<rect x="${x + j * c}" y="${y + i * c}" width="${c}" height="${c}" fill="#111"/>`; } return o; };
+S.cl_tv_intro = () => sv(clPlanta() + clMan(62, 172, { pose: 'stand' }) + tvCard(112, 34, 112, 118, { cls: 'an-pulse' }) + clBanner('EXIGENCIA CMPC · OBLIGATORIA', CLR, 6));
+S.cl_tv_pare = () => sv(clPlanta() + clMan(80, 172, { pose: 'stop' }) + tvOct(210, 84, 40) + clFlash(130, 60, 11) + clLbl(160, 28, 'Detecto un peligro: PARO', '#C62828', 14));
+S.cl_tv_cond1 = () => sv(clPlanta() + tvPanel('Uso la tarjeta si…', [['Una Regla por la Vida', 'no se cumple'], ['El trabajo no tiene', 'evaluación de riesgos'], ['Las condiciones', 'no son seguras']]) + clMan(278, 176, { pose: 'stop', s: .9 }));
+S.cl_tv_cond2 = () => sv(clPlanta() + tvPanel('Uso la tarjeta si…', [['No estoy en condiciones', 'físicas o psicológicas'], ['Cambiaron las condiciones', 'autorizadas de la tarea'], ['Hay riesgos sin controlar', 'en trabajos simultáneos']], '#E65100') + clMan(278, 176, { pose: 'stop', s: .9 }));
+S.cl_tv_cond3 = () => sv(clPlanta() + tvPanel('Uso la tarjeta si…', [['Me faltan herramientas', 'o protección adecuadas'], ['No sé cómo hacer', 'la tarea']], '#1565C0') + clMan(278, 176, { pose: 'stop', s: .9 }) + clLbl(128, 160, 'Preguntar es de profesionales', '#1565C0', 12));
+S.cl_tv_pasos = () => { const P = [['1', 'Detén', '#C62828'], ['2', 'Avisa', '#E65100'], ['3', 'Analicen', '#1565C0'], ['4', 'Ingresa', '#2E7D32']];
+  return sv(clSky() + `<rect y="146" width="320" height="54" fill="#8A8F94"/><line x1="52" y1="92" x2="268" y2="92" stroke="#263238" stroke-width="5" stroke-linecap="round"/>` + P.map((p, i) => `<g class="an-rise" style="animation-delay:${(i * .5).toFixed(2)}s"><circle cx="${52 + i * 72}" cy="92" r="22" fill="${p[2]}" stroke="#fff" stroke-width="4"/>${txt(52 + i * 72, 101, p[0], 26, '#fff')}${clLbl(52 + i * 72, 138, p[1], p[2], 13)}</g>`).join('') + clBanner('Al detectar un peligro', '#263238', 14)); };
+S.cl_tv_avisa = () => sv(clPlanta() + clMan(78, 172, { pose: 'point' }) + clMan(236, 172, { pose: 'stand', flip: true, shirt: '#1565C0', helmet: '#FFC20E' }) + `<g class="an-bob"><rect x="40" y="26" width="132" height="34" rx="10" fill="#fff" stroke="#263238" stroke-width="2"/><path d="M80,60 l8,14 l8,-14z" fill="#fff" stroke="#263238" stroke-width="2"/><rect x="82" y="58" width="12" height="4" fill="#fff"/>${txt(106, 41, 'Detuve el trabajo:', 11.5, '#263238')}${txt(106, 54, 'hay un riesgo', 11.5, '#C62828')}</g>` + clLbl(160, 192, 'Avisa a tu supervisor o prevencionista', '#1565C0', 12));
+S.cl_tv_analisis = () => sv(clPlanta() + clMan(100, 172, { pose: 'stand' }) + clMan(214, 172, { pose: 'point', flip: true, shirt: '#1565C0', helmet: '#FFC20E' }) + `<rect x="126" y="86" width="68" height="46" rx="5" fill="#fff" stroke="#263238" stroke-width="2"/><g class="an-blink">${[0, 1, 2].map(i => `<circle cx="138" cy="${100 + i * 13}" r="3.5" fill="#2E7D32"/><rect x="147" y="${98 + i * 13}" width="38" height="4" rx="2" fill="#90A4AE"/>`).join('')}</g>` + clLbl(160, 28, 'En conjunto, analizan el riesgo', '#2E7D32', 13));
+S.cl_tv_qr = () => sv(clPlanta() + clMan(52, 172, { pose: 'stand' }) + `<g class="an-bob"><rect x="108" y="22" width="104" height="156" rx="14" fill="#263238"/><rect x="116" y="38" width="88" height="124" rx="6" fill="#fff"/><circle cx="160" cy="30" r="2.5" fill="#90A4AE"/>${tvQR(130, 56, 9, 6)}${txt(160, 140, 'Peligro o', 9.5, '#C62828')}${txt(160, 152, 'desviación', 9.5, '#C62828')}</g>` + clArrow(236, 100, 214, 100, '#2E7D32', 4) + clLbl(262, 78, 'Escanea', '#2E7D32', 13) + clLbl(160, 196, 'Ingresa el peligro a la plataforma', '#1565C0', 12));
+S.cl_tv_retoma = () => sv(clPlanta() + clMan(110, 172, { pose: 'stand' }) + clCone(196, 168) + clCone(236, 168) + badge(284, 40, true) + `<g class="an-pulse">${tvCard(142, 56, 58, 60)}</g>` + clLbl(160, 26, 'Peligros controlados', '#2E7D32', 13) + clLbl(160, 192, 'Recién ahí retomo, según el estándar', '#2E7D32', 12));
+S.cl_tv_mal = () => sv(clPlanta() + clMan(100, 172, { pose: 'bend' }) + clFlash(180, 110, 12) + clForbid(180, 110, 22) + badge(290, 40, false) + clLbl(160, 28, 'Veo el peligro y sigo', '#C62828', 13));
+S.cl_tv_ok = () => sv(clPlanta() + clMan(100, 172, { pose: 'stop' }) + tvCard(146, 58, 58, 60, { cls: 'an-pulse' }) + badge(290, 40, true) + clLbl(160, 28, 'Paro y uso mi tarjeta', '#2E7D32', 13));
+S.cl_tv_porte = () => sv(clPlanta() + clMan(92, 172, { pose: 'stand' }) + `<g class="an-bob">${tvCard(140, 40, 70, 74)}</g>` + clLbl(160, 28, 'Siempre conmigo', '#C62828', 13) + clBanner('Portarla y usarla es obligatorio', '#263238', 160));
+nuevoTema({ id: 'cl_tarjeta_vida', title: 'Tarjeta por la Vida (exigencia CMPC)', thumb: 'cl_tv_intro', mins: 5, sec: 'cmpc', reg: true, dur: 15,
+  learn: [
+    { s: 'cl_tv_intro', t: 'Pare, piense y proceda de forma segura', x: 'CMPC exige a quienes trabajan en sus instalaciones conocer y usar la <b>Tarjeta por la Vida</b>. Es una tarjeta de bolsillo que le da <b>derecho y deber de parar el trabajo</b> cuando algo no está bien.<ul><li><b>PARE</b>: detenga la tarea.</li><li><b>PIENSE</b>: qué falta o qué cambió.</li><li><b>PROCEDA</b> de forma segura: solo cuando todo esté controlado.</li></ul>', k: 'Parar a tiempo es parte del trabajo bien hecho.' },
+    { s: 'cl_tv_cond1', t: 'Cuándo usarla (1 de 3)', x: 'Use la tarjeta y detenga el trabajo si:<ol><li>Alguna <b>Regla por la Vida</b> no se cumple.</li><li>El trabajo <b>no cuenta con evaluación de riesgos</b>, o las condiciones no son seguras.</li></ol>', k: 'Sin evaluación de riesgos, no se parte.' },
+    { s: 'cl_tv_cond2', t: 'Cuándo usarla (2 de 3)', x: 'También debe parar si:<ol><li>No se encuentra en <b>condiciones físicas y/o psicológicas</b> adecuadas.</li><li>Las <b>condiciones autorizadas de la tarea cambiaron</b>.</li><li>Existen <b>riesgos sin controlar</b> en trabajos simultáneos o con interferencias.</li></ol>', k: 'Si algo cambió, vuelva a pensar la tarea.' },
+    { s: 'cl_tv_cond3', t: 'Cuándo usarla (3 de 3)', x: 'Y detenga el trabajo si:<ol><li>No cuenta con las <b>herramientas, elementos o protección adecuados</b>.</li><li><b>No sabe cómo realizar la tarea</b>.</li></ol>Preguntar antes de hacer es lo correcto: nadie lo va a mirar mal.', k: 'No sabe cómo hacerlo: pregunte antes.' },
+    { s: 'cl_tv_pasos', t: 'Los 4 pasos al detectar un peligro', x: '<ol><li><b>Deje de hacer el trabajo.</b></li><li><b>Avise a su supervisor y/o prevencionista.</b></li><li><b>En conjunto, desarrollen el análisis de riesgos.</b></li><li><b>Ingrese la información a la plataforma</b> (QR de ingreso de desviación o condición de peligro).</li></ol>', k: 'Detener, avisar, analizar, ingresar.' },
+    { s: 'cl_tv_retoma', t: 'Retome solo cuando esté controlado', x: 'Solo cuando los <b>peligros estén controlados</b>, retome su trabajo y hágalo <b>según el estándar</b>. Si el peligro sigue, el trabajo sigue detenido.', k: 'Peligro controlado, recién ahí se sigue.' },
+    { s: 'cl_tv_porte', t: 'Porte la tarjeta y úsela', x: '<b>Portar y usar esta tarjeta es obligatorio</b> en el trabajo. Su uso oportuno es un compromiso con su seguridad y la de sus compañeros.<br>Lema: <i>«Seguridad, la fibra que nos une»</i>.', k: 'La tarjeta va siempre con usted.' }
+  ],
+  quiz: [
+    _clQ('¿Qué resume la Tarjeta por la Vida?', 'cl_tv_intro', ['Pare, piense y proceda de forma segura', 'Corra, avise y siga', 'Mire, anote y espere'], 0, 'La tarjeta le permite parar el trabajo, pensar qué falta y seguir solo de forma segura.'),
+    _clVF('Si el trabajo no tiene evaluación de riesgos, puedo seguir igual.', 'cl_tv_cond1', false, 'Falso. Sin evaluación de riesgos se detiene el trabajo y se usa la tarjeta.'),
+    _clQ('Detecta un peligro. ¿Qué hace primero?', 'cl_tv_pare', ['Dejo de hacer el trabajo', 'Termino rápido y después aviso', 'Espero que otro lo vea'], 0, 'El primer paso siempre es detener el trabajo.'),
+    _clPick('¿Quién usa bien la tarjeta?', ['cl_tv_mal', 'cl_tv_ok'], 1, 'Quien detecta un peligro, para y usa su tarjeta.'),
+    _clQ('No sabe cómo realizar la tarea que le pidieron. ¿Qué hace?', 'cl_tv_cond3', ['Paro y pregunto antes de hacerla', 'La hago igual, a ver cómo sale', 'Se la paso a un compañero sin avisar'], 0, 'No saber cómo hacer la tarea es motivo para usar la tarjeta.'),
+    _clQ('¿Cuándo retoma el trabajo?', 'cl_tv_retoma', ['Solo cuando los peligros estén controlados', 'Cuando el supervisor se aleje', 'Apenas avisé'], 0, 'Se retoma únicamente con los peligros controlados y según el estándar.'),
+    _clVF('Portar y usar la tarjeta es obligatorio en el trabajo.', 'cl_tv_porte', true, 'Verdadero. Es una exigencia para todos quienes trabajan para CMPC.')
+  ] }, { obj: 'Conocer y aplicar la Tarjeta por la Vida de CMPC: detener el trabajo ante un peligro, avisar, analizar el riesgo en conjunto, ingresar la desviación a la plataforma y retomar solo con los peligros controlados.',
+  n: ['Exigencia de seguridad de CMPC para quienes trabajan en sus instalaciones: portar y usar la Tarjeta por la Vida.', 'Código del Trabajo, art. 184: el empleador debe tomar las medidas necesarias para proteger la vida y salud de los trabajadores.', 'Ley 16.744 y DS 44: gestión de los riesgos laborales, deber de informar y capacitar a los trabajadores.'] });
+
 // ===== Transportes Claudio Lagos: temas por sección, "Mi ruta" según el cargo, empresa y obra =====
 ['horquilla', 'horquilla_patio', 'horquilla_checklist', 'racks', 'atencion_publico', 'asaltos', 'sala_ventas', 'camion_estiba', 'camion_carga'].forEach(id => { const i = TOPICS.findIndex(t => t.id === id); if (i >= 0) TOPICS.splice(i, 1); });
 const SECCIONES = [
+  { id: 'cmpc', t: 'Exigencias CMPC', ic: '🟢', c: '#2E7D32', d: 'Capacitación obligatoria exigida por CMPC' },
   { id: 'todos', t: 'Para todos', ic: '⭐', c: '#C8102E', d: 'Lo que todo el equipo debe saber' },
   { id: 'conductores', t: 'Conductores de camión', ic: '🚚', c: '#455A64', d: 'Ruta, piso caminante, biomasa y plantas' },
   { id: 'operadores', t: 'Cargador frontal y maquinaria', ic: '🚜', c: '#E65100', d: 'Operadores de cargador y maquinaria' },
@@ -8878,7 +8925,7 @@ function esAntiguo() { return false; }   // Constructor no tiene diplomas de la 
 let RUTA = null;   // { persona, aprob: {tema_id: {nota, fecha}} }
 const primerNombre = n => nombrePila(n);
 function esMia(t) { const p = RUTA && RUTA.persona; if (!p) return false; return t.sec === 'todos' || p.secs.includes(t.sec) || (p.extra || []).includes(t.id); }
-const secMia = s => !!(RUTA && RUTA.persona && (s.id === 'todos' || RUTA.persona.secs.includes(s.id)));
+const secMia = s => !!(RUTA && RUTA.persona && (s.id === 'todos' || (s.id === 'cmpc' && (RUTA.persona.extra || []).includes('cl_tarjeta_vida')) || RUTA.persona.secs.includes(s.id)));
 const abiertas = {};
 function renderHome() {
   const p = RUTA && RUTA.persona, ap = (RUTA && RUTA.aprob) || {};
@@ -8891,16 +8938,16 @@ function renderHome() {
   if (p) { AV = calcAvance(RUTA, TOPICS.filter(esMia), p.secs, p.extra); $('ruta').innerHTML = htmlAvance(RUTA, AV, { sucursal: true }); }
   const orden = SECCIONES.slice().sort((a, b) => secMia(b) - secMia(a));
   $('secciones').innerHTML = orden.map(s => {
-    const ts = TOPICS.filter(t => t.sec === s.id); if (!ts.length) return '';
+    const ts = TOPICS.filter(t => t.sec === s.id); if (!ts.length) return ''; if (s.id === 'cmpc' && !secMia(s)) return '';
     const apv = aprobVigentes(ap); if (AV) { const k = t => t.id === 'induccion' ? -2 : apv[t.id] ? 9e15 : AV.due[t.id] ? AV.due[t.id].vence : 8e15; ts.sort((a, b) => k(a) - k(b)); }   // ordenadas por mes de plazo; las realizadas al final
     const mia = secMia(s), open = abiertas[s.id] ?? (mia || s.id === 'todos'), hechas = ts.filter(t => ap[t.id]).length;
     return `<div class="seccion${open ? ' open' : ''}" style="--sc:${s.c}">
       <button class="shead" data-s="${s.id}"><span class="sic">${s.ic}</span><span class="stt">${s.t}<small>${s.d} · ${ts.length} charlas${hechas ? ' · ✔ ' + hechas + ' realizadas' : ''}</small></span>
-        ${p ? `<span class="spill ${mia ? 'mia' : ''}">${mia ? 'TU RUTA' : 'OPCIONAL'}</span>` : ''}<span class="sarr">▾</span></button>
+        ${p ? `<span class="spill ${mia ? 'mia' : ''}">${s.id === 'cmpc' ? 'OBLIGATORIA' : mia ? 'TU RUTA' : 'OPCIONAL'}</span>` : ''}<span class="sarr">▾</span></button>
       <div class="topics">${ts.map(t => { const a = ap[t.id], m = esMia(t);
         return `<button class="tcard" data-id="${t.id}">${S[t.thumb]()}<div class="tt">${t.title}<div class="tm">${durTema(t)} min · ${t.quiz.length} preguntas</div></div></button>`; }).join('')}</div></div>`;
   }).join('');
-  marcarTarjetas(RUTA, AV); enlazarAvance();
+  marcarTarjetas(RUTA, AV); enlazarAvance(); try { marcarCmpc(); } catch (e) { console.error(e); }
   if ($('bHist')) $('bHist').onclick = verHistorial;
   if ($('bClave')) $('bClave').onclick = cambiarMiClave;
   if (RUTA && RUTA.jefe && $('bClave') && !$('bPanel')) { const bp = document.createElement('button'); bp.className = 'lnk'; bp.id = 'bPanel'; bp.textContent = '🔐 Ir a mi panel de ' + (RUTA.jefe === 'admin' ? 'administración' : 'jefatura'); bp.onclick = () => { location.href = 'panel.html'; }; $('bClave').parentNode.insertBefore(bp, $('bClave')); }
@@ -9090,6 +9137,94 @@ else if (SES) sesOfrecer(SES);
 else if (P.get('curso')==='ds44') openDS44();
 else if (P.get('tema')) pickTopic(P.get('tema'));
 window.MARCA = window.MARCA || { nombre: 'Transportes Claudio Lagos', c1: (getComputedStyle(document.documentElement).getPropertyValue('--dark') || '').trim() || '#263238', c2: (getComputedStyle(document.documentElement).getPropertyValue('--yellow') || '').trim() || '#FFC20E', fuente: 'Arial' };
+
+function marcarCmpc() {
+  const p = RUTA && RUTA.persona; if (!p || !(p.extra || []).includes('cl_tarjeta_vida')) return;
+  const ap = aprobVigentes(RUTA.aprob || {}), hecha = !!ap['cl_tarjeta_vida'], fp = dmy(new Date(CMPC_PLAZO));
+  const b = document.querySelector('.tcard[data-id="cl_tarjeta_vida"]');
+  if (b && !hecha) { b.querySelectorAll('.tb').forEach(e => e.remove()); (b.querySelector('.tt') || b).insertAdjacentHTML('beforeend', `<span class="tb atr" style="background:#C62828;color:#fff">⚠️ OBLIGATORIA · Exigencia CMPC · hasta el ${fp}</span>`); b.style.boxShadow = '0 0 0 3px #C62828'; }
+  const r = $('ruta'); if (r && !r.querySelector('.cmpcAv')) r.insertAdjacentHTML('afterbegin', hecha ? '' : `<div class="cmpcAv" style="background:#C62828;color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:10px;font-size:15px;line-height:1.3"><b>⚠️ Tiene una capacitación OBLIGATORIA pendiente</b><br>CMPC exige la <b>Tarjeta por la Vida</b>. Es corta (unos 10 minutos) y debe hacerla hasta el <b>${fp}</b>.<br><button class="btn sm" id="bCmpc" style="margin-top:8px;background:#fff;color:#C62828">Hacer la charla ahora</button></div>`);
+  if ($('bCmpc')) $('bCmpc').onclick = () => pickTopic('cl_tarjeta_vida');
+}
+
+// ===== Registro de capacitación sin diploma (charlas con reg:true, ej. Tarjeta por la Vida CMPC) =====
+const CMPC_PLAZO = new Date(2026, 11, 17, 23, 59).getTime();
+const CMPC_ID = 'cl_tarjeta_vida';
+const esReg = () => !!(st.topic && st.topic.reg);
+function registroCmpc(D) {
+  const W = 1654, H = 2339, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+  const sans = 'Arial, Helvetica, sans-serif', L = 110, R = W - 110, Wt = R - L, t = D.topic, nm = NORMAS[t.id] || { obj: '', n: [] }, TM = textoModalidad(D);
+  const rr = (x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+  const wrap = (txt, x, y, maxW, lh, font, color) => { c.font = font; c.fillStyle = color; let line = ''; String(txt).split(' ').forEach(w => { const test = line ? line + ' ' + w : w; if (c.measureText(test).width > maxW && line) { c.fillText(line, x, y); y += lh; line = w; } else line = test; }); if (line) { c.fillText(line, x, y); y += lh; } return y; };
+  c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#111111'; c.fillRect(0, 0, W, 230); c.fillStyle = '#D4202A'; c.fillRect(0, 230, W, 12);
+  c.textAlign = 'left'; c.fillStyle = '#D4202A'; c.font = `bold 26px ${sans}`; c.fillText('TRANSPORTES CLAUDIO LAGOS  ·  PROGRAMA DE CAPACITACIÓN EN SEGURIDAD ' + D.year, L, 70);
+  c.fillStyle = '#fff'; c.font = `bold 66px ${sans}`; c.fillText('REGISTRO DE CAPACITACIÓN', L, 150);
+  c.fillStyle = '#C9CDD2'; c.font = `24px ${sans}`; c.fillText('Evidencia de capacitación en seguridad y salud en el trabajo (Ley 16.744 · DS 44)', L, 196);
+  c.textAlign = 'right'; c.fillStyle = '#D4202A'; c.font = `bold 26px "Courier New", monospace`; c.fillText(D.code, R, 70); c.textAlign = 'left';
+  // título de la capacitación
+  let y = 300; c.fillStyle = '#F6F7F8'; rr(L, y, Wt, 120, 18); c.fill(); c.fillStyle = '#2E7D32'; rr(L, y, 14, 120, 7); c.fill();
+  c.fillStyle = '#5A5F66'; c.font = `bold 20px ${sans}`; c.fillText('CAPACITACIÓN OBLIGATORIA · EXIGENCIA CMPC', L + 40, y + 42);
+  c.fillStyle = '#1F2328'; c.font = `bold 44px ${sans}`; c.fillText(t.title.replace(' (exigencia CMPC)', ''), L + 40, y + 94);
+  const sec = (num, title) => { y += 30; c.fillStyle = '#D4202A'; c.fillRect(L, y - 28, 7, 36); c.fillStyle = '#1F2328'; c.font = `bold 28px ${sans}`; c.fillText(num + '. ' + title, L + 22, y); y += 14; c.fillStyle = '#E5E7EB'; c.fillRect(L, y, Wt, 2); y += 34; };
+  y = 470; sec(1, 'Identificación');
+  const rows = [['Participante', D.name], ['RUT', D.rut], ...filasEmpresa(D, TM), ['Fecha', D.fecha], ['Hora', String(D.horas || '—')], ['Duración', D.dur + ' min (contenidos y evaluación)'], ['Modalidad', TM.modalidad], [TM.rolRelator, RELATOR.nombre + ' · ' + RELATOR.cargo + ' · ' + RELATOR.reg]];
+  rows.forEach(([k, v], i) => { if (i % 2 === 0) { c.fillStyle = '#F6F7F8'; c.fillRect(L, y - 27, Wt, 39); } c.fillStyle = '#5A5F66'; c.font = `bold 21px ${sans}`; c.fillText(k, L + 14, y); c.fillStyle = '#1F2328'; c.font = `21px ${sans}`; c.fillText(v, L + 330, y); y += 39; });
+  sec(2, 'Objetivo'); y = wrap(nm.obj, L, y, Wt, 30, `22px ${sans}`, '#30363D');
+  sec(3, 'Contenidos tratados');
+  const colW = (Wt - 30) / 2, y0 = y, conds = ['Una Regla por la Vida no se cumple.', 'El trabajo no tiene evaluación de riesgos o las condiciones no son seguras.', 'No estoy en condiciones físicas y/o psicológicas adecuadas.', 'Cambiaron las condiciones autorizadas de la tarea.', 'Hay riesgos sin controlar en trabajos simultáneos.', 'No tengo herramientas, elementos o protección adecuados.', 'No sé cómo realizar la tarea.'], pasos = ['Deje de hacer el trabajo.', 'Avise a su supervisor y/o prevencionista.', 'En conjunto, desarrollen el análisis de riesgos.', 'Ingrese la información a la plataforma (QR de desviación o condición de peligro).', 'Retome solo con los peligros controlados, según el estándar.'];
+  let yL = y0 + 8, yR = y0 + 8;
+  c.fillStyle = '#C62828'; rr(L, y0 - 8, colW, 40, 10); c.fill(); c.fillStyle = '#fff'; c.font = `bold 21px ${sans}`; c.fillText('Detenga el trabajo y use la tarjeta si…', L + 16, y0 + 20);
+  c.fillStyle = '#2E7D32'; rr(L + colW + 30, y0 - 8, colW, 40, 10); c.fill(); c.fillStyle = '#fff'; c.fillText('Al detectar un peligro', L + colW + 46, y0 + 20);
+  yL = y0 + 70; yR = y0 + 70;
+  conds.forEach((s, i) => { c.fillStyle = '#C62828'; c.font = `bold 20px ${sans}`; c.fillText(i + 1 + '.', L + 8, yL); yL = wrap(s, L + 40, yL, colW - 50, 26, `19px ${sans}`, '#30363D') + 8; });
+  pasos.forEach((s, i) => { c.fillStyle = '#2E7D32'; c.font = `bold 20px ${sans}`; c.fillText(i + 1 + '.', L + colW + 38, yR); yR = wrap(s, L + colW + 70, yR, colW - 50, 26, `19px ${sans}`, '#30363D') + 8; });
+  y = Math.max(yL, yR) + 4;
+  c.fillStyle = '#FFF8E1'; rr(L, y, Wt, 52, 12); c.fill(); c.fillStyle = '#8A6D00'; c.font = `bold 20px ${sans}`; c.textAlign = 'center'; c.fillText('Portar y usar la Tarjeta por la Vida es obligatorio en el trabajo.', W / 2, y + 33); c.textAlign = 'left'; y += 78;
+  sec(4, 'Evaluación');
+  const ok = D.nota >= 4, cw = (Wt - 60) / 3, cx = i => L + i * (cw + 30);
+  [['NOTA', fmtN(D.nota), '#2E7D32'], ['LOGRO', D.ok + ' de ' + D.tot + ' correctas', '#1565C0'], ['RESULTADO', ok ? 'APROBADO' : 'REPROBADO', ok ? '#2E7D32' : '#C62828']].forEach((b, i) => {
+    c.fillStyle = b[2]; rr(cx(i), y - 8, cw, 110, 16); c.fill(); c.fillStyle = 'rgba(255,255,255,.85)'; c.font = `bold 19px ${sans}`; c.textAlign = 'center'; c.fillText(b[0], cx(i) + cw / 2, y + 24); c.fillStyle = '#fff'; c.font = `bold ${i === 0 ? 54 : 34}px ${sans}`; c.fillText(b[1], cx(i) + cw / 2, y + 78); c.textAlign = 'left'; });
+  y += 128; c.fillStyle = '#5A5F66'; c.font = `18px ${sans}`; c.fillText('Escala 1,0 a 7,0 con exigencia de ' + Math.round(((t && t.exig) || 0.6) * 100) + '% (nota 4,0) · Intentos: ' + D.attempts, L, y); y += 20;
+  sec(5, 'Compromiso del participante');
+  ['Aplicaré lo aprendido en mi trabajo diario.', 'Si veo algo peligroso, avisaré de inmediato.'].forEach(s => { c.fillStyle = '#2E7D32'; c.font = `bold 22px ${sans}`; c.fillText('✔', L + 6, y); c.fillStyle = '#30363D'; c.font = `21px ${sans}`; c.fillText(s, L + 40, y); y += 32; });
+  // firmas y QR
+  const fy = Math.max(y + 20, H - 450), q = qrCanvas(valUrl(D.code), 220); c.drawImage(q, L, fy + 30);
+  c.fillStyle = '#5A5F66'; c.font = `bold 18px ${sans}`; c.textAlign = 'center'; c.fillText('Escanee para validar', L + 110, fy + 276); c.textAlign = 'left';
+  const sx1 = 400, sx2 = 1000, lw = 520, ly = fy + 220; c.strokeStyle = '#30363D'; c.lineWidth = 2;
+  [sx1, sx2].forEach(sx => { c.beginPath(); c.moveTo(sx, ly); c.lineTo(sx + lw - 40, ly); c.stroke(); });
+  if (D.sig) c.drawImage(D.sig, sx1 + 20, ly - 160, 420, 149);
+  if (firmaRel.complete && firmaRel.naturalWidth) { const h = 200, w = firmaRel.naturalWidth * h / firmaRel.naturalHeight; c.drawImage(firmaRel, sx2 + (lw - 40) / 2 - w / 2, ly - 195, w, h); }
+  c.textAlign = 'center'; c.fillStyle = '#1F2328'; c.font = `bold 24px ${sans}`; c.fillText(D.name, sx1 + (lw - 40) / 2, ly + 36); c.fillText(RELATOR.nombre, sx2 + (lw - 40) / 2, ly + 36);
+  c.fillStyle = '#5A5F66'; c.font = `20px ${sans}`; c.fillText('Participante · RUT ' + D.rut, sx1 + (lw - 40) / 2, ly + 64); c.fillText(TM.rolRelator + ' · ' + RELATOR.reg, sx2 + (lw - 40) / 2, ly + 64);
+  c.fillStyle = '#111111'; c.fillRect(0, H - 90, W, 90); c.fillStyle = '#C9CDD2'; c.font = `19px ${sans}`; c.fillText('Documento generado por el sistema de capacitaciones Transportes Claudio Lagos · Validación: ' + APP_URL.replace(/^https?:\/\//, '') + '?validar=' + D.code, W / 2, H - 38);
+  c.textAlign = 'left'; cv.qr = { page: 0, y: fy + 30 };
+  return cv;
+}
+(function () {
+  const _rc = registroCanvas;
+  registroCanvas = function (D) { D = D || datosDesdeEstado(); return D.topic && D.topic.reg ? registroCmpc(D) : _rc(D); };
+  const _bd = $('bDip').onclick;
+  $('bDip').onclick = function () {
+    if (!esReg()) return _bd.apply(this, arguments);
+    st.date = new Date(); st.code = 'RC-' + st.date.toISOString().slice(2, 10).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
+    captureSig();
+    let reg = null; try { reg = registroCanvas(); } catch (e) { console.error(e); }
+    const tg = document.querySelector('#s-dip .tag'), h2 = document.querySelector('#s-dip h2'), ps = document.querySelectorAll('#s-dip .wrap > p');
+    if (tg) tg.textContent = '¡LISTO!'; if (h2) h2.textContent = 'Su registro de capacitación'; ps.forEach(p => p.style.display = 'none'); $('dipImg').style.display = 'none'; $('regImg').style.display = '';
+    if (reg) $('regImg').src = reg.toDataURL('image/jpeg', 0.85);
+    $('bDl').textContent = 'Descargar registro (PDF)';
+    show('s-dip'); guiar('Listo. Aquí está su registro de capacitación. Toque el botón amarillo para descargarlo en PDF.', 'bDl', 'DESCARGAR', '');
+    try { const { jsPDF } = window.jspdf; const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }); addRegistroPdf(pdf, reg, valUrl(), true); st.pdf = pdf; } catch (e) { console.error(e); st.pdf = null; }
+    send();
+  };
+})();
+function ajustaReg() {
+  if (!esReg()) return;
+  const p = document.querySelector('#rPass > p'); if (p) p.textContent = 'Para obtener su registro, confirme su compromiso y firme:';
+  $('bDip').textContent = 'Firmar y obtener mi registro';
+  if ($('rMsg') && st.nota >= 4) $('rMsg').textContent = 'Muy bien. Complete su compromiso y firme para recibir su registro de capacitación.';
+}
 </script>
 <script src="https://danielzunino.github.io/capacitaciones-perello/mejoras_comunes.js?v=3"></script>
 <script>
