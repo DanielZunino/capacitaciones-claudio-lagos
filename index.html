@@ -5721,7 +5721,7 @@ async function pantallaMonitor() {
 let _minT = null;
 function tiempoMinimo(card) {
   clearInterval(_minT); const b = $('lNext');
-  if (st.modal === 'presencial' || st.repaso || window.__pruebas) { b.disabled = false; return; }
+  if (st.modal === 'presencial' || st.repaso || window.__pruebas || (st.attempts || 1) >= 2) { b.disabled = false; return; }   // reprobó y repite: repasa sin esperar
   const txt = (card.t + ' ' + card.x + ' ' + (card.k || '')).replace(/<[^>]+>/g, ' ');
   let s = Math.min(25, Math.max(6, Math.round(txt.length / 22)));
   const base = b.textContent; b.disabled = true; b.textContent = base + ' (' + s + ')';
