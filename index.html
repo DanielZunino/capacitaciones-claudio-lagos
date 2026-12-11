@@ -5721,7 +5721,7 @@ async function pantallaMonitor() {
 let _minT = null;
 function tiempoMinimo(card) {
   clearInterval(_minT); const b = $('lNext');
-  if (st.modal === 'presencial' || st.repaso || window.__pruebas || (st.attempts || 1) >= 2) { b.disabled = false; return; }   // reprobó y repite: repasa sin esperar
+  if (st.modal === 'presencial' || st.repaso || window.__pruebas || ((st.attempts || 1) >= 2 && (st.__malas || []).indexOf(st.li) < 0)) { b.disabled = false; return; }   // reprobó y repite: solo espera en las láminas de lo que falló
   const txt = (card.t + ' ' + card.x + ' ' + (card.k || '')).replace(/<[^>]+>/g, ' ');
   let s = Math.min(25, Math.max(6, Math.round(txt.length / 22)));
   const base = b.textContent; b.disabled = true; b.textContent = base + ' (' + s + ')';
@@ -5997,7 +5997,7 @@ function result(){
   else guiar('Casi. Necesitas nota cuatro para aprobar. Repasa las tarjetas y vuelve a intentarlo.', 'bRetry', 'REPASAR', '');
   if(pass) setTimeout(sizeSig,60);
 }
-$('bRetry').onclick = ()=>{ if (st.repaso) return st.mode==='ds44' ? (show('s-ds44'), ds44Render()) : (location.href = location.pathname); st.attempts++; startLearn(); };
+$('bRetry').onclick = ()=>{ if (st.repaso) return st.mode==='ds44' ? (show('s-ds44'), ds44Render()) : (location.href = location.pathname); try { st.__malas = (st.errors || []).map(n => (st.topic.quiz || [])[n - 1]).filter(Boolean).map(q => (st.topic.learn || []).findIndex(c => c.s && c.s === q.s)).filter(i => i >= 0); } catch (e) { st.__malas = []; } st.attempts++; startLearn(); };
 
 // --- Firma
 let signed=false, ink=0, drawing=false, last=null;
